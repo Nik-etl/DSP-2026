@@ -9,8 +9,23 @@ constexpr uint8_t SDA_PIN = 8; //blue
 constexpr uint8_t SCL_PIN = 9; //yellow
 constexpr unsigned long I2C_FREQUENCY = 400000; //I2C configured to 400KHz (Fast mode)
 
+constexpr uint8_t BUFFERSIZE = 128;
+constexpr uint8_t SAMPLERATE = 25; // Hz 
+
+// --- Variables ---
+float buffer[BUFFERSIZE];
+volatile bool sampleDue = true;
+
+// --- Timer ---
+hw_timer_t* sampleTimer = nullptr;
+
+// ISR: runs every 1/SAMPLERATE seconds
+void IRAM_ATTR onSampleTimer() {
+    sampleDue = true;
+}
+
 // put function declarations here:
-int myFunction(int, int);
+void readMPU();
 
 void setup() {
    Serial.begin(115200);
@@ -28,13 +43,34 @@ void setup() {
   mpu.setAccelerometerRange(MPU6050_RANGE_4_G); //for powerful waves 
   mpu.setGyroRange(MPU6050_RANGE_250_DEG);      
   mpu.setFilterBandwidth(MPU6050_BAND_5_HZ);  //good anti aliasing 
+
+  // 80 MHz APB clock / 80 = 1 MHz timer → 1 µs resolution
+  sampleTimer = timerBegin(0, 80, true);
+  timerAttachInterrupt(sampleTimer, &onSampleTimer, true); // true = edge trigger
+  // Fire every 1,000,000 / SAMPLERATE microseconds = 40,000 µs for 25 Hz
+  timerAlarmWrite(sampleTimer, 1000000 / SAMPLERATE, true); // true = auto-reload
+  timerAlarmEnable(sampleTimer);
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
+  if(sampleDue){
+    sampleDue = !sampleDue;
+    readMPU();
+  }
 }
 
 // put function definitions here:
-int myFunction(int x, int y) {
-  return x + y;
+void readMPU() {
+  static uint8_t writeIndex = 0;
+  sensors_event_t a, g, temp;
+  mpu.getEvent(&a, &g, &temp);
+  Serial.printf("%f, %f, %f\n", a.acceleration.x, a.acceleration.y, a.acceleration.z);
+
+  //Load into a buffer safely
+  buffer[writeIndex] = a.acceleration.x;
+  writeIndex = (writeIndex + 1) % BUFFERSIZE;
+  if (writeIndex == 0) {
+    Serial.printf("Buffer full, overwriting\n"); // overwrite
+  }
+  // use a.acceleration.x / .y / .z, g.gyro.x / .y / .z
 }
