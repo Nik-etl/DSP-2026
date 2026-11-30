@@ -27,7 +27,7 @@ void setup() {
   }
   mpu.setAccelerometerRange(MPU6050_RANGE_4_G); //for powerful waves 
   mpu.setGyroRange(MPU6050_RANGE_250_DEG);      
-  mpu.setFilterBandwidth(MPU6050_BAND_10_HZ);  //good middle ground to prevent attenuating 
+  mpu.setFilterBandwidth(MPU6050_BAND_5_HZ);  //good anti aliasing 
 }
 
 void loop() {
