@@ -9,7 +9,7 @@ An ESP32-S3 device that measures wave period from accelerometer motion. It runs
 a live FFT pipeline (Hann window, DC removal, spectral SNR gating) to report the
 dominant wave frequency and period. See [`Wave-logger/`](Wave-logger/README.md).
 
-![Example Python Plot](wave-logger/images/example-plot.png)
+![Example Python Plot](Wave-logger/images/example-plot.png)
 *Wave logger output*
 
 ### Image Processing Mini-Project
