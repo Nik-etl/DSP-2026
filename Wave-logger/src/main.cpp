@@ -12,6 +12,7 @@ constexpr unsigned long I2C_FREQUENCY = 400000; // I2C configured to 400 kHz (Fa
 
 constexpr uint8_t BUFFERSIZE = 128;
 constexpr uint8_t SAMPLERATE = 25; // Hz (5.12 s per buffer, 12.5 Hz Nyquist limit)
+constexpr uint8_t HOP_SIZE = 25;
 
 constexpr float MIN_ABS_MAG = 0.5f;   // ignores microscopic dead-still noise
 constexpr float SNR_THRESHOLD = 4.0f; // peak must be 4x taller than the average bin
@@ -28,6 +29,7 @@ struct WaveResult {
 
 // --- GLOBALS ---
 float magBuffer[BUFFERSIZE]; // 3D Euclidean magnitude of raw accelerometer readings
+uint8_t writeIndex = 0;            // always points to the oldest sample after incrementing
 volatile bool sampleDue = true;
 
 // --- TIMER ---
@@ -41,7 +43,7 @@ void IRAM_ATTR onSampleTimer() {
 // --- FUNCTION DECLARATIONS ---
 bool sampleSensor();
 float calculateSNR(const float* vReal, float peakMag, float& noiseFloorOut);
-WaveResult analyzeBuffer(const float* buf);
+WaveResult analyzeBuffer(const float* buf, uint8_t startIdx);
 void logWave(const WaveResult& res);
 
 void setup() {
@@ -78,7 +80,7 @@ void loop() {
 
     // Collect one sample; run DSP only when all 128 samples are ready
     if (sampleSensor()) {
-      WaveResult wave = analyzeBuffer(magBuffer);
+      WaveResult wave = analyzeBuffer(magBuffer, writeIndex);
       logWave(wave);
     }
   }
@@ -87,7 +89,8 @@ void loop() {
 // --- 1. ACQUISITION ---
 // Reads MPU-6050, stores raw 3D Euclidean magnitude, returns true when buffer is full
 bool sampleSensor() {
-  static uint8_t writeIndex = 0;
+  static uint8_t samplesCollected = 0;
+  static uint8_t hopCount = 0;
 
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
@@ -98,7 +101,24 @@ bool sampleSensor() {
   magBuffer[writeIndex] = sqrtf(ex * ex + ey * ey + ez * ez);
 
   writeIndex = (writeIndex + 1) % BUFFERSIZE;
-  return (writeIndex == 0);
+
+  // Fill first buffer
+  if (samplesCollected < BUFFERSIZE) {
+    samplesCollected++;
+    if (samplesCollected == BUFFERSIZE) {
+      hopCount = 0;
+      return true;
+    }
+    return false;
+  }
+
+  // After first buffer fill, trigger every HOP_SIZE samples
+  hopCount++;
+  if (hopCount >= HOP_SIZE) {
+    hopCount = 0;
+    return true;
+  }
+  return false;
 }
 
 // --- 2. DSP: SPECTRAL SNR (CA-CFAR) ---
@@ -131,20 +151,23 @@ float calculateSNR(const float* vReal, float peakMag, float& noiseFloorOut) {
 
 // --- 3. DSP: FFT PIPELINE ---
 // Removes DC offset, applies Hann window, computes FFT, and validates periodicity
-WaveResult analyzeBuffer(const float* buf) {
+WaveResult analyzeBuffer(const float* buf, uint8_t startIdx) {
   float vReal[BUFFERSIZE];
   float vImag[BUFFERSIZE] = {0.0f};
 
   // Remove DC offset (gravity ~9.81 m/s^2) using this buffer's  mean
+  // Unwrap circular buffer in chronological order (oldest -> newest) and sum for mean
   float magSum = 0.0f;
   for (int n = 0; n < BUFFERSIZE; n++) {
-    magSum += buf[n];
+    vReal[n] = buf[(startIdx + n) % BUFFERSIZE];
+    magSum += vReal[n];
   }
   float magMean = magSum / BUFFERSIZE;
 
+  // Remove DC offset
   for (int n = 0; n < BUFFERSIZE; n++) {
-    vReal[n] = buf[n] - magMean;
-  } 
+    vReal[n] -= magMean;
+  }
 
   // Run FFT
   ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
@@ -180,7 +203,7 @@ WaveResult analyzeBuffer(const float* buf) {
   Serial.printf("WAVE,%.3f,%.3f,%.2f,%.2f,%.2f,%d\n",
                 res.frequency, res.period, res.magnitude,
                 res.noiseFloor, res.snr, res.isValid ? 1 : 0);
-                
+
   return res;
 }
 
