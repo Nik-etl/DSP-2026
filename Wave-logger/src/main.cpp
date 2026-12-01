@@ -16,11 +16,17 @@ Adafruit_MPU6050 mpu;
 
 constexpr uint8_t SDA_PIN = 8; //blue
 constexpr uint8_t SCL_PIN = 9; //yellow
+constexpr uint8_t POT_PIN = 1; //yellow
+
 constexpr unsigned long I2C_FREQUENCY = 400000; //I2C configured to 400KHz (Fast mode)
 
 constexpr uint8_t BUFFERSIZE = 128;
 constexpr uint8_t SAMPLERATE = 25; // Hz 
-constexpr float AVG_GRAVITY_Z = 8.61; //for robustness could calibrate each axis 
+
+constexpr uint8_t ADC_MIN = 0;
+constexpr uint16_t ADC_MAX = 4095;
+constexpr float MAG_MIN = 0.09;
+constexpr float MAG_MAX = 100.0;
 
 // --- Variables ---
 float buffer[BUFFERSIZE][3];
@@ -36,6 +42,7 @@ void IRAM_ATTR onSampleTimer() {
 
 // put function declarations here:
 void readMPU();
+bool thresholdCalc();
 
 void setup() {
    Serial.begin(115200);
@@ -67,6 +74,21 @@ void loop() {
     sampleDue = !sampleDue;
     readMPU();
   }
+}
+
+// scales adc values to configured magnitude thresholds
+float scaleADC(int raw, int adcMin, int adcMax) {
+    return MAG_MIN + ((float)(raw - adcMin) / (adcMax - adcMin)) * (MAG_MAX - MAG_MIN);
+}
+
+//determines if is a wave worth capturing
+bool isWave(float peakMag){
+  int raw = analogRead(POT_PIN);
+  float threshold = scaleADC(raw, ADC_MIN, ADC_MAX);
+  Serial.printf("Threshold: %.2f (raw ADC: %d)\n", threshold, raw);  // <-- add this
+
+
+  return peakMag > threshold;
 }
 
 //Read function
@@ -130,7 +152,10 @@ void readMPU() {
     FFT.complexToMagnitude(); //unscaled magnitude value showing strength of waves - 0-63 bin values up to nyquist limit.
     FFT.majorPeak(&peakFreq, &peakMag); 
     wavePeriod = 1.0 /peakFreq;
+    
+    if(isWave(peakMag)){
+      Serial.printf("\nPeak frequency: %f \nWave period: %f \nwave magnitude: %f\n", peakFreq, wavePeriod, peakMag);
+    }
 
-    Serial.printf("\nPeak frequency: %f \nWave period: %f \nwave magnitude: %f\n", peakFreq, wavePeriod, peakMag);
   }
 }
