@@ -28,6 +28,9 @@ constexpr uint16_t ADC_MAX = 4095;
 constexpr float MAG_MIN = 0.09;
 constexpr float MAG_MAX = 100.0;
 
+constexpr float MIN_ABS_MAG = 0.5f;     // ignores microscopic dead-still noise
+constexpr float SNR_THRESHOLD = 4.0f;   // peak must be 4x taller than the average bin
+
 // --- Variables ---
 float buffer[BUFFERSIZE][3];
 float euclideanMagBuffer[BUFFERSIZE];  // magnitude of raw readings before averaging
@@ -90,7 +93,39 @@ bool isWave(float peakMag){
   Serial.printf("Threshold: %.2f (raw ADC: %d)\n", threshold, raw);  // <-- add this
 
 
-  return peakMag > threshold;
+  return (peakMag > threshold) & (peakMag > MAG_MIN);
+}
+
+
+bool isPeriodicWave(const float* vReal, float peakMag) {
+  if (peakMag < MIN_ABS_MAG) return false;
+
+  int halfBins = BUFFERSIZE / 2; // 64
+  int peakBin = 1;
+
+  // 1. Find the index of the tallest bin
+  for (int i = 2; i < halfBins; i++) {
+    if (vReal[i] > vReal[peakBin]) {
+      peakBin = i;
+    }
+  }
+
+  // 2. Average all bins except the peak and its +/- 1 Hann-window neighbors
+  float noiseSum = 0.0f;
+  int noiseCount = 0;
+  for (int i = 1; i < halfBins; i++) {
+    if (i >= peakBin - 1 && i <= peakBin + 1) continue;
+    noiseSum += vReal[i];
+    noiseCount++;
+  }
+
+  float noiseFloor = noiseSum / noiseCount;
+  if (noiseFloor <= 0.0001f) return false; // guard against divide-by-zero
+
+  float snr = peakMag / noiseFloor;
+  Serial.printf("PeakMag: %.2f | NoiseFloor: %.2f | SNR: %.2fx\n", peakMag, noiseFloor, snr);
+
+  return snr > SNR_THRESHOLD;
 }
 
 //Read function
@@ -159,7 +194,7 @@ void readMPU() {
     float magSum = 0;
     for (int n = 0; n < BUFFERSIZE; n++) magSum += euclideanMagBuffer[n];
     float magMean = magSum / BUFFERSIZE;
-    
+
     for (int n = 0; n < BUFFERSIZE; n++) {
       vReal[n] = euclideanMagBuffer[n] - magMean;
     }
@@ -167,11 +202,11 @@ void readMPU() {
     ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
     FFT.windowing(FFT_WIN_TYP_HANN, FFT_FORWARD); //Hann filter to smooth ends of buffer, preventing spectral leakage 
     FFT.compute(FFT_FORWARD);
-    FFT.complexToMagnitude(); //unscaled magnitude value showing strength of waves - 0-63 bin values up to nyquist limit.
+    FFT.complexToMagnitude(); //unscaled magnitude value showing strength of waves - 1-63 bin values up to nyquist limit.
     FFT.majorPeak(&peakFreq, &peakMag); 
     wavePeriod = 1.0 /peakFreq;
     
-    if(isWave(peakMag)){
+    if(isPeriodicWave(vReal, peakMag)){
       Serial.printf("\nPeak frequency: %f \nWave period: %f \nwave magnitude: %f\n", peakFreq, wavePeriod, peakMag);
     }
 
