@@ -99,7 +99,7 @@ bool sampleSensor() {
   float ey = a.acceleration.y;
   float ez = a.acceleration.z;
   float mag = sqrtf(ex * ex + ey * ey + ez * ez);
-  
+
   magBuffer[writeIndex] = mag;
   Serial.printf("RAW,%.3f\n", mag);
 
@@ -222,6 +222,4 @@ void logWave(const WaveResult& res) {
   } else {
     Serial.println("Calm / Non-periodic motion\n");
   }
-
-
 }
