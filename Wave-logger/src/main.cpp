@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Adafruit_MPU6050.h>
 #include <wire.h>
+#include <arduinoFFT.h>
 
 /*
   TODO
@@ -19,6 +20,7 @@ constexpr unsigned long I2C_FREQUENCY = 400000; //I2C configured to 400KHz (Fast
 
 constexpr uint8_t BUFFERSIZE = 128;
 constexpr uint8_t SAMPLERATE = 25; // Hz 
+constexpr float AVG_GRAVITY_Z = 8.61; //for robustness could calibrate each axis 
 
 // --- Variables ---
 float buffer[BUFFERSIZE][3];
@@ -67,28 +69,68 @@ void loop() {
   }
 }
 
-// put function definitions here:
+//Read function
 void readMPU() {
   static uint8_t writeIndex = 0;
-  static float gravitysum = 0;
-
+  static float axisSum[3] = {0, 0, 0};
+  
+  // read raw sensors
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
-  float readings[3] = {a.acceleration.x, a.acceleration.y, a.acceleration.z};
-  
-  Serial.printf("%f, %f, %f\n", readings[0], readings[1], readings[2]);
-  
-  //Load into a buffer safely
-  for(int i = 0; i < 3; i++){
-    buffer[writeIndex][i] = readings[i];
+
+  // store raw values
+  buffer[writeIndex][0] = a.acceleration.x;
+  buffer[writeIndex][1] = a.acceleration.y;
+  buffer[writeIndex][2] = a.acceleration.z;
+
+  // accumulate for mean
+  for (int i = 0; i < 3; i++) {
+    axisSum[i] += buffer[writeIndex][i];
   }
-  
+
   writeIndex = (writeIndex + 1) % BUFFERSIZE;
+
+  // buffer full
   if (writeIndex == 0) {
-    Serial.printf("Buffer full, finding average\n"); // overwrite
-    float avg = gravitysum / BUFFERSIZE;
-    Serial.printf("Average gravity: %f\n", avg);
+    float mean[3];
+    float vReal[BUFFERSIZE];
+    float vImag[BUFFERSIZE] = {0.0};
+    float peakFreq;
+    float wavePeriod;
+    float peakMag;
+    
+    // compute mean per axis and remove it from every sample
+    for (int i = 0; i < 3; i++) {
+      mean[i] = axisSum[i] / BUFFERSIZE;
+      axisSum[i] = 0; // reset for next buffer
+    }
+    
+    for (int n = 0; n < BUFFERSIZE; n++) {
+      for (int i = 0; i < 3; i++) {
+        buffer[n][i] -= mean[i];
+      }
+    }
+
+    Serial.printf("DC removed — means: x=%f  y=%f  z=%f\n", mean[0], mean[1], mean[2]);
+
+    // print centred buffer
+    // for (int n = 0; n < BUFFERSIZE; n++) {
+    //   Serial.printf("%f, %f, %f\n", buffer[n][0], buffer[n][1], buffer[n][2]);
+    // }
+
+    // --- FFT ---
+
+    for (int n = 0; n < BUFFERSIZE; n++) {
+      vReal[n] = buffer[n][2];
+    }
+
+    ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
+    FFT.windowing(FFT_WIN_TYP_HANN, FFT_FORWARD); //Hann filter to smooth ends of buffer, preventing spectral leakage 
+    FFT.compute(FFT_FORWARD);
+    FFT.complexToMagnitude(); //unscaled magnitude value showing strength of waves - 0-63 bin values up to nyquist limit.
+    FFT.majorPeak(&peakFreq, &peakMag); 
+    wavePeriod = 1.0 /peakFreq;
+
+    Serial.printf("\nPeak frequency: %f \nWave period: %f \nwave magnitude: %f\n", peakFreq, wavePeriod, peakMag);
   }
-  gravitysum += readings[2];
-  // use a.acceleration.x / .y / .z, g.gyro.x / .y / .z
 }
