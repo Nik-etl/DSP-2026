@@ -144,8 +144,8 @@ WaveResult analyzeBuffer(const float* buf) {
 
   for (int n = 0; n < BUFFERSIZE; n++) {
     vReal[n] = buf[n] - magMean;
-  }
-
+  } 
+  
   // Run FFT
   ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
   FFT.windowing(FFT_WIN_TYP_HANN, FFT_FORWARD); // Hann filter to taper edges to prevent spectral leakage
