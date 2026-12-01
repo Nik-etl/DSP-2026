@@ -18,6 +18,7 @@ shot through binoculars, fusing RGB Canny edges with Otsu segmentation and a 2D
 FFT low-pass. See [`image-processing-mini-project/`](image-processing-mini-project/README.md).
 
 ![the tit](image-processing-mini-project/images/otsucomb.png)
+
 *Great Tit image processing lab output*
 
 ## Directory Layout
