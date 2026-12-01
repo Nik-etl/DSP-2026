@@ -30,6 +30,8 @@ constexpr float MAG_MAX = 100.0;
 
 // --- Variables ---
 float buffer[BUFFERSIZE][3];
+float euclideanMagBuffer[BUFFERSIZE];  // magnitude of raw readings before averaging
+
 volatile bool sampleDue = true;
 
 // --- Timer ---
@@ -95,6 +97,7 @@ bool isWave(float peakMag){
 void readMPU() {
   static uint8_t writeIndex = 0;
   static float axisSum[3] = {0, 0, 0};
+  float euclideanMagBuffer[BUFFERSIZE]; 
   
   // read raw sensors
   sensors_event_t a, g, temp;
@@ -104,6 +107,11 @@ void readMPU() {
   buffer[writeIndex][0] = a.acceleration.x;
   buffer[writeIndex][1] = a.acceleration.y;
   buffer[writeIndex][2] = a.acceleration.z;
+
+  float ex = a.acceleration.x;
+  float ey = a.acceleration.y;
+  float ez = a.acceleration.z;
+  euclideanMagBuffer[writeIndex] = sqrtf(ex*ex + ey*ey + ez*ez);
   
   // accumulate for mean
   for (int i = 0; i < 3; i++) {
@@ -120,7 +128,6 @@ void readMPU() {
     float peakFreq;
     float wavePeriod;
     float peakMag;
-    float euclideanMagBuffer[BUFFERSIZE]; 
     
     // compute mean per axis and remove it from every sample
     for (int i = 0; i < 3; i++) {
@@ -136,16 +143,25 @@ void readMPU() {
 
     Serial.printf("DC removed — means: x=%f  y=%f  z=%f\n", mean[0], mean[1], mean[2]);
 
-    //append to euclidean buffer
-    for (int n = 0; n < BUFFERSIZE; n++) {
+    
+    // for (int n = 0; n < BUFFERSIZE; n++) {
       // Serial.printf("%f, %f, %f\n", buffer[n][0], buffer[n][1], buffer[n][2]);
-    euclideanMagBuffer[n] = sqrt(pow(buffer[n][0], 2) + pow(buffer[n][1], 2) + pow(buffer[n][2], 2));
-    }
+    // }
 
     // --- FFT ---
+    
+    // OLD SINGLE AXIS 
+    // for (int n = 0; n < BUFFERSIZE; n++) {
+    //   vReal[n] = euclideanMagBuffer[n];
+    // }
 
+    // Euclidean magnitude
+    float magSum = 0;
+    for (int n = 0; n < BUFFERSIZE; n++) magSum += euclideanMagBuffer[n];
+    float magMean = magSum / BUFFERSIZE;
+    
     for (int n = 0; n < BUFFERSIZE; n++) {
-      vReal[n] = euclideanMagBuffer[n];
+      vReal[n] = euclideanMagBuffer[n] - magMean;
     }
 
     ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
