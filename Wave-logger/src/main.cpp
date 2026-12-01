@@ -145,7 +145,7 @@ WaveResult analyzeBuffer(const float* buf) {
   for (int n = 0; n < BUFFERSIZE; n++) {
     vReal[n] = buf[n] - magMean;
   } 
-  
+
   // Run FFT
   ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
   FFT.windowing(FFT_WIN_TYP_HANN, FFT_FORWARD); // Hann filter to taper edges to prevent spectral leakage
@@ -168,6 +168,19 @@ WaveResult analyzeBuffer(const float* buf) {
   res.noiseFloor = noiseFloor;
   res.snr = snr;
   res.isValid = valid;
+
+    // Print 63 FFT magnitude bins (skip bin 0 = DC)
+  Serial.print("FFT");
+  for (int i = 1; i < BUFFERSIZE / 2; i++) {
+    Serial.printf(",%.2f", vReal[i]);
+  }
+  Serial.println();
+
+  // Print summary metadata
+  Serial.printf("WAVE,%.3f,%.3f,%.2f,%.2f,%.2f,%d\n",
+                res.frequency, res.period, res.magnitude,
+                res.noiseFloor, res.snr, res.isValid ? 1 : 0);
+                
   return res;
 }
 
@@ -183,4 +196,6 @@ void logWave(const WaveResult& res) {
   } else {
     Serial.println("Calm / Non-periodic motion\n");
   }
+
+
 }
