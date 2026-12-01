@@ -98,7 +98,10 @@ bool sampleSensor() {
   float ex = a.acceleration.x;
   float ey = a.acceleration.y;
   float ez = a.acceleration.z;
-  magBuffer[writeIndex] = sqrtf(ex * ex + ey * ey + ez * ez);
+  float mag = sqrtf(ex * ex + ey * ey + ez * ez);
+  
+  magBuffer[writeIndex] = mag;
+  Serial.printf("RAW,%.3f\n", mag);
 
   writeIndex = (writeIndex + 1) % BUFFERSIZE;
 
