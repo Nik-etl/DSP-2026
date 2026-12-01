@@ -104,7 +104,7 @@ void readMPU() {
   buffer[writeIndex][0] = a.acceleration.x;
   buffer[writeIndex][1] = a.acceleration.y;
   buffer[writeIndex][2] = a.acceleration.z;
-
+  
   // accumulate for mean
   for (int i = 0; i < 3; i++) {
     axisSum[i] += buffer[writeIndex][i];
@@ -120,6 +120,7 @@ void readMPU() {
     float peakFreq;
     float wavePeriod;
     float peakMag;
+    float euclideanMagBuffer[BUFFERSIZE]; 
     
     // compute mean per axis and remove it from every sample
     for (int i = 0; i < 3; i++) {
@@ -135,15 +136,16 @@ void readMPU() {
 
     Serial.printf("DC removed — means: x=%f  y=%f  z=%f\n", mean[0], mean[1], mean[2]);
 
-    // print centred buffer
-    // for (int n = 0; n < BUFFERSIZE; n++) {
-    //   Serial.printf("%f, %f, %f\n", buffer[n][0], buffer[n][1], buffer[n][2]);
-    // }
+    //append to euclidean buffer
+    for (int n = 0; n < BUFFERSIZE; n++) {
+      // Serial.printf("%f, %f, %f\n", buffer[n][0], buffer[n][1], buffer[n][2]);
+    euclideanMagBuffer[n] = sqrt(pow(buffer[n][0], 2) + pow(buffer[n][1], 2) + pow(buffer[n][2], 2));
+    }
 
     // --- FFT ---
 
     for (int n = 0; n < BUFFERSIZE; n++) {
-      vReal[n] = buffer[n][2];
+      vReal[n] = euclideanMagBuffer[n];
     }
 
     ArduinoFFT<float> FFT = ArduinoFFT<float>(vReal, vImag, BUFFERSIZE, SAMPLERATE);
