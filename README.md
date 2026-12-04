@@ -9,7 +9,7 @@ An ESP32-S3 device that measures wave period from accelerometer motion. It runs
 a live FFT pipeline (Hann window, DC removal, spectral SNR gating) to report the
 dominant wave frequency and period. See [`Wave-logger/`](Wave-logger/README.md).
 
-![Example Python Plot](wave-logger/images/example-plot.png)
+![Example Python Plot](Wave-logger/images/example-plot.png)
 *Wave logger output*
 
 ### Image Processing Mini-Project
@@ -18,6 +18,7 @@ shot through binoculars, fusing RGB Canny edges with Otsu segmentation and a 2D
 FFT low-pass. See [`image-processing-mini-project/`](image-processing-mini-project/README.md).
 
 ![the tit](image-processing-mini-project/images/otsucomb.png)
+
 *Great Tit image processing lab output*
 
 ## Directory Layout
