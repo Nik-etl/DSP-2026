@@ -28,7 +28,7 @@ struct WaveResult {
 };
 
 // --- GLOBALS ---
-float magBuffer[BUFFERSIZE]; // 3D Euclidean magnitude of raw accelerometer readings
+float magBuffer[BUFFERSIZE];       // 3D Euclidean magnitude of raw accelerometer readings
 uint8_t writeIndex = 0;            // always points to the oldest sample after incrementing
 volatile bool sampleDue = true;
 
